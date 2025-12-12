@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        
+        <link rel="stylesheet" href="style.css">
+        <title>Leaflet JS</title>
+
+        <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+        <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    </head>
+    <body>
+
+        <div id="controls">
+            <h3>📍 Ajouter un point sur la carte</h3>
+            <div class="form-group">
+                <label for="pointType">Type d'endroit</label>
+                <select id="pointType">
+                    <option value="restaurant">🍽️ Restaurant</option>
+                    <option value="hotel">🏨 Hôtel</option>
+                    <option value="school">🎓 École/Université</option>
+                    <option value="hospital">🏥 Hôpital</option>
+                    <option value="shop">🛒 Magasin</option>
+                    <option value="park">🌳 Parc</option>
+                    <option value="museum">🏛️ Musée</option>
+                    <option value="church">⛪ Église</option>
+                    <option value="bank">🏦 Banque</option>
+                    <option value="cafe">☕ Café</option>
+                    <option value="gym">💪 Salle de sport</option>
+                    <option value="cinema">🎬 Cinéma</option>
+                    <option value="other">📌 Autre</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="pointName">Nom du point</label>
+                <input type="text" id="pointName" placeholder="Ex: Restaurant Le Palais, École Sainte Marie...">
+            </div>
+            <div class="form-group">
+                <label for="pointDesc">Description</label>
+                <input type="text" id="pointDesc" placeholder="Informations supplémentaires...">
+            </div>
+            <div class="button-group">
+                <button id="addPointBtn" class="btn btn-primary">
+                     Activer le mode ajout
+                </button>
+                <button id="clearPointsBtn" class="btn btn-danger">
+                   Effacer tous les points
+                </button>
+            </div>
+        </div>
+        <div id="map"></div>
+        <script>
+            // Initialisation de la carte
+            const map = L.map('map', {
+                zoomControl: true,
+                zoom: 13,
+                minZoom: 4,
+                maxZoom: 18
+            }).setView([-4.3188224, 15.2764416], 13);
+
+            // Fond de carte OpenStreetMap
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Stockage des marqueurs
+            let markers = [];
+            let addingMode = false;
+
+            // Fonction pour sauvegarder les marqueurs dans localStorage
+            function saveMarkers() {
+                const markersData = markers.map(marker => ({
+                    lat: marker.getLatLng().lat,
+                    lng: marker.getLatLng().lng,
+                    name: marker.options.markerName || '',
+                    description: marker.options.markerDesc || '',
+                    type: marker.options.markerType || 'other'
+                }));
+                localStorage.setItem('mapMarkers', JSON.stringify(markersData));
+            }
+
+            // Fonction pour charger les marqueurs depuis localStorage
+            function loadMarkers() {
+                const savedMarkers = localStorage.getItem('mapMarkers');
+                if (savedMarkers) {
+                    const markersData = JSON.parse(savedMarkers);
+                    markersData.forEach(data => {
+                        addMarker(data.lat, data.lng, data.name, data.description, data.type, false);
+                    });
+                }
+            }
+
+            // Fonction pour créer une icône personnalisée avec un symbole
+            function createCustomIcon(emoji, color) {
+                const svgIcon = `
+                    <svg width="40" height="50" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <filter id="shadow-${emoji}" x="-50%" y="-50%" width="200%" height="200%">
+                                <feGaussianBlur in="SourceAlpha" stdDeviation="2"/>
+                                <feOffset dx="0" dy="2" result="offsetblur"/>
+                                <feComponentTransfer>
+                                    <feFuncA type="linear" slope="0.3"/>
+                                </feComponentTransfer>
+                                <feMerge>
+                                    <feMergeNode/>
+                                    <feMergeNode in="SourceGraphic"/>
+                                </feMerge>
+                            </filter>
+                        </defs>
+                        <path d="M20 2 C10 2, 2 10, 2 20 C2 30, 20 48, 20 48 C20 48, 38 30, 38 20 C38 10, 30 2, 20 2 Z" 
+                              fill="${color}" stroke="#fff" stroke-width="2" filter="url(#shadow-${emoji})"/>
+                        <circle cx="20" cy="20" r="12" fill="white"/>
+                        <text x="20" y="26" font-size="16" text-anchor="middle" fill="#333">${emoji}</text>
+                    </svg>
+                `;
+                
+                return L.divIcon({
+                    html: svgIcon,
+                    iconSize: [40, 50],
+                    iconAnchor: [20, 50],
+                    popupAnchor: [0, -50],
+                    className: 'custom-marker-icon'
+                });
+            }
+
+            // Définition des icônes personnalisées pour chaque type
+            const iconTypes = {
+                restaurant: createCustomIcon('🍽️', '#e74c3c'),
+                hotel: createCustomIcon('🏨', '#3498db'),
+                school: createCustomIcon('🎓', '#f39c12'),
+                hospital: createCustomIcon('🏥', '#2ecc71'),
+                shop: createCustomIcon('🛒', '#e67e22'),
+                park: createCustomIcon('🌳', '#27ae60'),
+                museum: createCustomIcon('🏛️', '#9b59b6'),
+                church: createCustomIcon('⛪', '#95a5a6'),
+                bank: createCustomIcon('🏦', '#f1c40f'),
+                cafe: createCustomIcon('☕', '#d35400'),
+                gym: createCustomIcon('💪', '#c0392b'),
+                cinema: createCustomIcon('🎬', '#34495e'),
+                other: createCustomIcon('📌', '#3498db')
+            };
+
+            // Emojis pour chaque type
+            const typeEmojis = {
+                restaurant: '🍽️',
+                hotel: '🏨',
+                school: '🎓',
+                hospital: '🏥',
+                shop: '🛒',
+                park: '🌳',
+                museum: '🏛️',
+                church: '⛪',
+                bank: '🏦',
+                cafe: '☕',
+                gym: '💪',
+                cinema: '🎬',
+                other: '📌'
+            };
+
+            // Fonction pour ajouter un marqueur
+            function addMarker(lat, lng, name, description, type = 'other', save = true) {
+                const icon = iconTypes[type] || iconTypes.other;
+                const emoji = typeEmojis[type] || '📌';
+                
+                const marker = L.marker([lat, lng], { 
+                    icon: icon,
+                    markerName: name,
+                    markerDesc: description,
+                    markerType: type
+                }).addTo(map);
+                
+                const popupContent = `
+                    <div style="min-width: 200px;">
+                        <h3 style="margin: 0 0 10px 0; color: #667eea; font-size: 16px;">
+                            ${emoji} ${name || 'Point'}
+                        </h3>
+                        ${description ? `<p style="margin: 0; color: #333; font-size: 13px;">${description}</p>` : ''}
+                    </div>
+                `;
+                
+                marker.bindPopup(popupContent);
+                markers.push(marker);
+                
+                // Sauvegarder uniquement si c'est un nouveau marqueur
+                if (save) {
+                    saveMarkers();
+                }
+                
+                return marker;
+            }
+
+            // Bouton pour activer/désactiver le mode ajout
+            const addBtn = document.getElementById('addPointBtn');
+            addBtn.addEventListener('click', function() {
+                addingMode = !addingMode;
+                if (addingMode) {
+                    addBtn.innerHTML = '<span class="btn-icon">✓</span> Cliquez sur la carte';
+                    addBtn.classList.add('active');
+                    map.getContainer().style.cursor = 'crosshair';
+                } else {
+                    addBtn.innerHTML = '<span class="btn-icon">📌</span> Activer le mode ajout';
+                    addBtn.classList.remove('active');
+                    map.getContainer().style.cursor = '';
+                }
+            });
+
+            // Écouteur d'événement pour ajouter des points au clic
+            map.on('click', function(e) {
+                if (addingMode) {
+                    const name = document.getElementById('pointName').value;
+                    const desc = document.getElementById('pointDesc').value;
+                    const type = document.getElementById('pointType').value;
+                    
+                    addMarker(e.latlng.lat, e.latlng.lng, name, desc, type);
+                    
+                    // Réinitialiser les champs
+                    document.getElementById('pointName').value = '';
+                    document.getElementById('pointDesc').value = '';
+                }
+            });
+
+            // Bouton pour effacer tous les points
+            document.getElementById('clearPointsBtn').addEventListener('click', function() {
+                if (confirm('Voulez-vous vraiment effacer tous les points ?')) {
+                    markers.forEach(marker => map.removeLayer(marker));
+                    markers = [];
+                    saveMarkers(); // Sauvegarder l'état vide
+                }
+            });
+
+            // Charger les marqueurs sauvegardés au démarrage
+            loadMarkers();
+
+            // Si aucun marqueur n'est sauvegardé, ajouter des exemples
+            if (markers.length === 0) {
+                addMarker(-4.3188224, 15.2764416, 'Restaurant Le Bon Goût', 'Cuisine locale et internationale', 'restaurant');
+                addMarker(-4.3200000, 15.2800000, 'Hôtel Central', 'Hôtel 4 étoiles au centre-ville', 'hotel');
+                addMarker(-4.3150000, 15.2750000, 'Université de Kinshasa', 'Campus principal', 'school');
+            }
+        </script>
+
+    </body>
+</html>
